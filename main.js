@@ -75,6 +75,8 @@ const DEFAULTS = {
   showDone: true,
   autoStatus: true,
   showCalendars: true,
+  showTasks: true,
+  showEvents: true,
   debug: false,
   alarmsEnabled: true,
   alarmLeadMinutes: 2,
@@ -211,6 +213,10 @@ class TaskPlannerPlugin extends Plugin {
       callback: async () => { await this.loadCalendars(true); this.refreshViews(); },
     });
 
+    this.addCommand({ id: 'toggle-tasks', name: 'Show/hide all tasks', callback: () => this.toggleShow('showTasks') });
+    this.addCommand({ id: 'toggle-done', name: 'Show/hide completed tasks', callback: () => this.toggleShow('showDone') });
+    this.addCommand({ id: 'toggle-events', name: 'Show/hide calendar events', callback: () => this.toggleShow('showEvents') });
+
     this.addCommand({ id: 'diagnose', name: 'Diagnose drag and drop', callback: () => this.diagnose() });
     this.addCommand({
       id: 'test-alarm', name: 'Test the alarm sound',
@@ -290,6 +296,13 @@ class TaskPlannerPlugin extends Plugin {
 
   async saveSettings() { await this.saveData(this.settings); this.refreshViews(); }
 
+  /* Visibility only. Hiding events or tasks never touches the feeds or the
+   * alarms - those keep running off the full set. */
+  async toggleShow(key) {
+    this.settings[key] = !this.settings[key];
+    await this.saveSettings();
+  }
+
   scheduleRefresh() {
     window.clearTimeout(this._refreshT);
     this._refreshT = window.setTimeout(() => this.refreshViews(), 80);
@@ -310,6 +323,15 @@ class TaskPlannerPlugin extends Plugin {
   }
 
   async revealInCalendar(file, start) {
+    /* Revealing a block the filters hide would pulse nothing. */
+    const s = this.settings;
+    const fm = (this.app.metadataCache.getFileCache(file) || {}).frontmatter || {};
+    const done = toArray(fm[s.statusProp]).some((x) => x.toLowerCase() === 'done');
+    if (!s.showTasks || (done && !s.showDone)) {
+      s.showTasks = true;
+      if (done) s.showDone = true;
+      await this.saveData(s);
+    }
     await this.activateView();
     const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];
     if (!leaf) return;
@@ -502,6 +524,9 @@ class TaskPlannerPlugin extends Plugin {
     } catch (e) {
       console.error('[task-planner] could not re-read to verify', file.path, e);
     }
+
+    /* A drop or a new block while tasks are hidden would vanish on landing. */
+    if (!s.showTasks) { s.showTasks = true; await this.saveData(s); }
 
     /* Repaint directly rather than waiting on the metadata event, which does
      * not fire if the note somehow sits outside the task folder. */
@@ -1844,6 +1869,13 @@ class CalendarView extends ItemView {
       });
     }
 
+    const filters = bar.createDiv('tp-group tp-modes tp-filters');
+    this.showBtns = {
+      showTasks: mk(filters, 'tp-btn tp-btn-sm', 'Tasks', 'Show or hide all tasks', () => this.plugin.toggleShow('showTasks')),
+      showDone: mk(filters, 'tp-btn tp-btn-sm', 'Completed', 'Show or hide completed tasks', () => this.plugin.toggleShow('showDone')),
+      showEvents: mk(filters, 'tp-btn tp-btn-sm', 'Events', 'Show or hide calendar events', () => this.plugin.toggleShow('showEvents')),
+    };
+
     const zoom = bar.createDiv('tp-group');
     mk(zoom, 'tp-btn tp-btn-sm', '−', 'Zoom out', () => this.zoom(-10));
     this.fitBtn = mk(zoom, 'tp-btn tp-btn-fit', '', 'Fit the whole day to the window', () => this.toggleFit());
@@ -1975,9 +2007,12 @@ class CalendarView extends ItemView {
         : first.format('MMM D') + ' – ' + last.format(first.month() === last.month() ? 'D, YYYY' : 'MMM D, YYYY')
     );
     for (const m of VIEW_MODES) this.modeBtns[m.key].toggleClass('is-active', s.viewMode === m.key);
+    for (const k in this.showBtns) this.showBtns[k].toggleClass('is-active', !!s[k]);
+    /* Completed is moot while every task is hidden. */
+    this.showBtns.showDone.toggleClass('is-moot', !s.showTasks);
 
-    const gEvents = p.settings.showCalendars ? ((p.gcache && p.gcache.events) || []) : [];
-    const tasks = p.collectTasks();
+    const gEvents = s.showCalendars && s.showEvents ? ((p.gcache && p.gcache.events) || []) : [];
+    const tasks = s.showTasks ? p.collectTasks() : [];
     const todayKey = dayKey(moment());
 
     /* row 1: corner + header cells */
@@ -2606,6 +2641,7 @@ class TaskPlannerSettingTab extends PluginSettingTab {
       .addToggle((t) => t.setValue(s.autoStatus).onChange(async (v) => { s.autoStatus = v; await save(); }));
 
     new Setting(containerEl).setName('Show completed tasks')
+      .setDesc('Same as Completed in the planner toolbar.')
       .addToggle((t) => t.setValue(s.showDone).onChange(async (v) => { s.showDone = v; await save(); }));
 
     new Setting(containerEl).setName('Grid').setHeading();
@@ -2765,6 +2801,7 @@ class TaskPlannerSettingTab extends PluginSettingTab {
     });
 
     new Setting(containerEl).setName('Show calendar events')
+      .setDesc('Off stops fetching the feeds, and their alarms with them. To only hide events from the grid, use Events in the planner toolbar.')
       .addToggle((t) => t.setValue(s.showCalendars).onChange(async (v) => {
         s.showCalendars = v;
         await save();

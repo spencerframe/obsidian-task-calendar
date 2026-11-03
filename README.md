@@ -1,7 +1,7 @@
 # Task Calendar
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.7.0-green.svg)](manifest.json)
+[![Version](https://img.shields.io/badge/version-1.10.0-green.svg)](manifest.json)
 [![Obsidian 1.9.0+](https://img.shields.io/badge/obsidian-1.9.0%2B-7c3aed.svg)](https://obsidian.md)
 [![Donate](https://img.shields.io/badge/donate-a%20cup%20of%20porridge-635bff.svg?logo=stripe&logoColor=white)](https://donate.stripe.com/5kQcN4eN5bvOcVX317f7i00)
 
@@ -72,6 +72,11 @@ you are planning tomorrow instead of sleeping.
   `completed`. **Mark not complete** undoes both.
   Scheduled tasks also get **Reveal in calendar**, which opens the planner on
   that day, scrolls to the start time and pulses the block.
+- **Show or hide from the toolbar.** **Tasks**, **Completed** and **Events**
+  toggle all tasks, finished tasks and calendar events on the grid (also in the
+  command palette, so you can bind hotkeys). Hiding is visual only: feeds keep
+  syncing and alarms keep ringing. Dropping a task or revealing one brings
+  tasks back so nothing lands invisibly.
 - **Auto status.** Scheduling sets a status; ticking a block writes `done` and a
   completion date, so your Done view fills up and you feel briefly excellent.
 
